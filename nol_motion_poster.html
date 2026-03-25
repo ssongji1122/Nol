@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>NOL Festival - Motion Backgrounds</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0a;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    gap: 24px;
+    padding: 24px;
+    font-family: 'Helvetica Neue', sans-serif;
+  }
+  .panel-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  .panel-label {
+    color: #666;
+    font-size: 13px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  canvas {
+    border-radius: 12px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  }
+  .controls {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 12px;
+    z-index: 100;
+  }
+  .controls button {
+    padding: 8px 20px;
+    background: #222;
+    color: #fff;
+    border: 1px solid #444;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .controls button:hover { background: #333; }
+  .controls button.active { background: #4466ff; border-color: #6688ff; }
+</style>
+</head>
+<body>
+
+<div class="panel-wrap">
+  <div class="panel-label">Panel 1 — N Wave</div>
+  <canvas id="panel1" width="400" height="560"></canvas>
+</div>
+
+<div class="panel-wrap">
+  <div class="panel-label">Panel 2 — Vertical Bounce</div>
+  <canvas id="panel2" width="400" height="560"></canvas>
+</div>
+
+<div class="panel-wrap">
+  <div class="panel-label">Panel 3 — Horizontal Flow</div>
+  <canvas id="panel3" width="400" height="560"></canvas>
+</div>
+
+<div class="controls">
+  <button id="btnSpeed05">0.5x</button>
+  <button id="btnSpeed1" class="active">1x</button>
+  <button id="btnSpeed2">2x</button>
+  <button id="btnPause">Pause</button>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// NOL Festival Motion Backgrounds
+// 3D capsule bars with glow on dark backgrounds
+// ═══════════════════════════════════════════════════════
+
+const W = 400, H = 560;
+let speed = 1;
+let paused = false;
+let time = 0;
+
+// ── Noise texture (pre-generated) ──
+function createNoiseTexture(w, h, intensity = 12) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  const imageData = ctx.createImageData(w, h);
+  const d = imageData.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const v = (Math.random() - 0.5) * intensity;
+    d[i] = d[i+1] = d[i+2] = 128 + v;
+    d[i+3] = 25;
+  }
+  ctx.putImageData(imageData, 0, 0);
+  return c;
+}
+
+const noiseTexture = createNoiseTexture(W, H, 18);
+
+// ── Draw 3D capsule bar with glow ──
+function drawCapsuleBar(ctx, cx, yTop, yBottom, barWidth, color, glowColor, glowIntensity = 0.6) {
+  const radius = barWidth / 2;
+  if (yBottom - yTop < barWidth) return;
+
+  // Glow (outer)
+  ctx.save();
+  ctx.globalAlpha = glowIntensity * 0.3;
+  ctx.shadowColor = glowColor;
+  ctx.shadowBlur = 40;
+  ctx.beginPath();
+  ctx.moveTo(cx - radius, yTop + radius);
+  ctx.lineTo(cx - radius, yBottom - radius);
+  ctx.arcTo(cx - radius, yBottom, cx, yBottom, radius);
+  ctx.arcTo(cx + radius, yBottom, cx + radius, yBottom - radius, radius);
+  ctx.lineTo(cx + radius, yTop + radius);
+  ctx.arcTo(cx + radius, yTop, cx, yTop, radius);
+  ctx.arcTo(cx - radius, yTop, cx - radius, yTop + radius, radius);
+  ctx.closePath();
+  ctx.fillStyle = glowColor;
+  ctx.fill();
+  ctx.restore();
+
+  // Main bar body with vertical gradient
+  const bodyGrad = ctx.createLinearGradient(cx, yTop, cx, yBottom);
+  bodyGrad.addColorStop(0, color.top);
+  bodyGrad.addColorStop(0.4, color.mid);
+  bodyGrad.addColorStop(1, color.bottom);
+
+  ctx.beginPath();
+  ctx.moveTo(cx - radius, yTop + radius);
+  ctx.lineTo(cx - radius, yBottom - radius);
+  ctx.arcTo(cx - radius, yBottom, cx, yBottom, radius);
+  ctx.arcTo(cx + radius, yBottom, cx + radius, yBottom - radius, radius);
+  ctx.lineTo(cx + radius, yTop + radius);
+  ctx.arcTo(cx + radius, yTop, cx, yTop, radius);
+  ctx.arcTo(cx - radius, yTop, cx - radius, yTop + radius, radius);
+  ctx.closePath();
+  ctx.fillStyle = bodyGrad;
+  ctx.fill();
+
+  // 3D highlight (left side)
+  const hlGrad = ctx.createLinearGradient(cx - radius, 0, cx + radius, 0);
+  hlGrad.addColorStop(0, 'rgba(255,255,255,0)');
+  hlGrad.addColorStop(0.2, 'rgba(255,255,255,0.08)');
+  hlGrad.addColorStop(0.35, 'rgba(255,255,255,0.15)');
+  hlGrad.addColorStop(0.5, 'rgba(255,255,255,0)');
+  hlGrad.addColorStop(1, 'rgba(0,0,0,0.2)');
+
+  ctx.beginPath();
+  ctx.moveTo(cx - radius, yTop + radius);
+  ctx.lineTo(cx - radius, yBottom - radius);
+  ctx.arcTo(cx - radius, yBottom, cx, yBottom, radius);
+  ctx.arcTo(cx + radius, yBottom, cx + radius, yBottom - radius, radius);
+  ctx.lineTo(cx + radius, yTop + radius);
+  ctx.arcTo(cx + radius, yTop, cx, yTop, radius);
+  ctx.arcTo(cx - radius, yTop, cx - radius, yTop + radius, radius);
+  ctx.closePath();
+  ctx.fillStyle = hlGrad;
+  ctx.fill();
+
+  // Top cap glow (brighter top)
+  const topGlow = ctx.createRadialGradient(cx, yTop + radius, 0, cx, yTop + radius, radius * 1.8);
+  topGlow.addColorStop(0, color.highlight || 'rgba(255,255,255,0.3)');
+  topGlow.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.beginPath();
+  ctx.arc(cx, yTop + radius, radius * 1.8, 0, Math.PI * 2);
+  ctx.fillStyle = topGlow;
+  ctx.globalAlpha = 0.5;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+// ── Draw gradient circle with glow ──
+function drawGlowCircle(ctx, cx, cy, r, color, glowColor) {
+  // Glow
+  ctx.save();
+  ctx.shadowColor = glowColor;
+  ctx.shadowBlur = 30;
+  ctx.globalAlpha = 0.4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = glowColor;
+  ctx.fill();
+  ctx.restore();
+
+  // Circle with gradient
+  const grad = ctx.createRadialGradient(cx - r * 0.2, cy - r * 0.2, 0, cx, cy, r);
+  grad.addColorStop(0, color.center);
+  grad.addColorStop(1, color.edge);
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = grad;
+  ctx.fill();
+}
+
+// ── Apply noise overlay ──
+function applyNoise(ctx) {
+  ctx.globalAlpha = 0.15;
+  ctx.globalCompositeOperation = 'overlay';
+  ctx.drawImage(noiseTexture, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+// ── Easing ──
+function ease(t) { return 0.5 * (1 - Math.cos(Math.PI * t)); }
+
+// ═══════════════════════════════════════════════════════
+// PANEL 2: Dark BG + Blue capsule bars (from image 2)
+// Vertical bounce motion
+// ═══════════════════════════════════════════════════════
+function drawPanel2(ctx, t) {
+  // Dark background
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+  bgGrad.addColorStop(0, '#0d1117');
+  bgGrad.addColorStop(1, '#161b22');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Bar configs matching image 2 exactly
+  const bars = [
+    { cx: 45,  baseH: 320, w: 42, phase: 0 },
+    { cx: 100, baseH: 280, w: 38, phase: 0.8 },
+    { cx: 165, baseH: 350, w: 42, phase: 1.6 },
+    { cx: 225, baseH: 370, w: 40, phase: 2.4 },
+    { cx: 290, baseH: 420, w: 44, phase: 3.2 },
+    { cx: 345, baseH: 450, w: 44, phase: 4.0 },
+    { cx: 400, baseH: 400, w: 42, phase: 4.8 },
+  ];
+
+  // Blue color scheme from image 2
+  const blueColor = {
+    top: '#1a6bff',
+    mid: '#4d9aff',
+    bottom: 'rgba(180, 210, 255, 0.15)',
+    highlight: 'rgba(120, 180, 255, 0.5)',
+  };
+
+  for (const bar of bars) {
+    // Multi-frequency vertical bounce
+    const bounce1 = Math.sin(t * 2.5 + bar.phase) * 0.25;
+    const bounce2 = Math.sin(t * 4.1 + bar.phase * 1.3) * 0.1;
+    const bounce3 = Math.sin(t * 1.3 + bar.phase * 0.6) * 0.08;
+    const totalBounce = bounce1 + bounce2 + bounce3;
+
+    const barHeight = bar.baseH * (1 + totalBounce);
+    const yBottom = H + 20;
+    const yTop = yBottom - barHeight;
+
+    drawCapsuleBar(ctx, bar.cx, yTop, yBottom, bar.w, blueColor, '#2277ff', 0.5);
+  }
+
+  // Gradient circle (from image 2)
+  const circleY = 340 + Math.sin(t * 1.8) * 25;
+  drawGlowCircle(ctx, 148, circleY, 28,
+    { center: '#88ccff', edge: '#1155cc' },
+    '#2288ff'
+  );
+
+  applyNoise(ctx);
+}
+
+// ═══════════════════════════════════════════════════════
+// PANEL 1: Blue gradient BG + capsule bars
+// N-shape wave motion (NOL's "N")
+// ═══════════════════════════════════════════════════════
+function drawPanel1(ctx, t) {
+  // Blue gradient background
+  const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+  bgGrad.addColorStop(0, '#1a3ae8');
+  bgGrad.addColorStop(0.5, '#2850ff');
+  bgGrad.addColorStop(1, '#4a70ff');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Bars with pink/coral colors on blue BG (matching poster panel 1)
+  const bars = [
+    { cx: 50,  baseH: 280, w: 44, phase: 0 },
+    { cx: 110, baseH: 240, w: 40, phase: 0.7 },
+    { cx: 175, baseH: 350, w: 46, phase: 1.4 },
+    { cx: 240, baseH: 380, w: 44, phase: 2.1 },
+    { cx: 305, baseH: 310, w: 42, phase: 2.8 },
+    { cx: 365, baseH: 420, w: 46, phase: 3.5 },
+  ];
+
+  // N-shape wave: heights follow N pattern
+  // N = left tall → diagonal down → right tall
+  const nPattern = [0.95, 0.7, 0.45, 0.55, 0.75, 1.0];
+
+  const pinkColor = {
+    top: '#ff6b9d',
+    mid: '#cc44aa',
+    bottom: 'rgba(180, 100, 200, 0.1)',
+    highlight: 'rgba(255, 150, 200, 0.5)',
+  };
+
+  for (let i = 0; i < bars.length; i++) {
+    const bar = bars[i];
+    // N-wave: base follows N shape, wave adds motion
+    const nBase = nPattern[i];
+    const wave = Math.sin(t * 2.0 + bar.phase) * 0.18 + Math.sin(t * 3.5 + bar.phase * 1.5) * 0.08;
+
+    const barHeight = bar.baseH * (nBase + wave);
+    const yBottom = H + 20;
+    const yTop = yBottom - barHeight;
+
+    drawCapsuleBar(ctx, bar.cx, yTop, yBottom, bar.w, pinkColor, '#cc55aa', 0.4);
+  }
+
+  // Decorative circles
+  const cy1 = 250 + Math.sin(t * 1.5) * 20;
+  drawGlowCircle(ctx, 320, cy1, 22,
+    { center: '#88ddff', edge: '#3366dd' }, '#4488ff'
+  );
+  const cy2 = 420 + Math.sin(t * 2.0 + 1) * 15;
+  drawGlowCircle(ctx, 80, cy2, 18,
+    { center: '#ffaacc', edge: '#cc5588' }, '#dd6699'
+  );
+
+  applyNoise(ctx);
+}
+
+// ═══════════════════════════════════════════════════════
+// PANEL 3: Teal/Mint gradient BG + dark teal capsules & dots
+// Horizontal flow motion
+// ═══════════════════════════════════════════════════════
+function drawPanel3(ctx, t) {
+  // Teal to mint gradient
+  const bgGrad = ctx.createLinearGradient(0, 0, W * 0.3, H);
+  bgGrad.addColorStop(0, '#2266aa');
+  bgGrad.addColorStop(0.4, '#22aa99');
+  bgGrad.addColorStop(1, '#44ddbb');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Horizontal capsule bars (rotated 45deg effect - draw diagonally)
+  const bars = [
+    { cx: 80,  cy: 120, len: 180, w: 36, phase: 0 },
+    { cx: 200, cy: 200, len: 220, w: 32, phase: 0.9 },
+    { cx: 140, cy: 310, len: 200, w: 38, phase: 1.8 },
+    { cx: 280, cy: 380, len: 250, w: 34, phase: 2.7 },
+    { cx: 100, cy: 460, len: 190, w: 36, phase: 3.6 },
+    { cx: 250, cy: 520, len: 210, w: 32, phase: 4.5 },
+  ];
+
+  const tealColor = {
+    top: '#1a7766',
+    mid: '#228877',
+    bottom: 'rgba(30, 100, 90, 0.3)',
+    highlight: 'rgba(100, 220, 200, 0.3)',
+  };
+
+  for (const bar of bars) {
+    // Horizontal wave: bars shift left-right
+    const xShift = Math.sin(t * 1.8 + bar.phase) * 50;
+    const yShift = Math.sin(t * 2.5 + bar.phase * 0.7) * 20;
+
+    // Draw as diagonal bar (45 degrees)
+    ctx.save();
+    ctx.translate(bar.cx + xShift, bar.cy + yShift);
+    ctx.rotate(Math.PI * 0.25); // 45 degrees
+
+    const yTop = -bar.len / 2;
+    const yBottom = bar.len / 2;
+
+    drawCapsuleBar(ctx, 0, yTop, yBottom, bar.w, tealColor, '#22aa88', 0.35);
+    ctx.restore();
+  }
+
+  // Floating dots
+  const dots = [
+    { x: 320, y: 150, r: 20, phase: 0 },
+    { x: 60,  y: 380, r: 16, phase: 1.5 },
+    { x: 350, y: 480, r: 14, phase: 3.0 },
+    { x: 180, y: 100, r: 12, phase: 4.5 },
+  ];
+
+  for (const dot of dots) {
+    const dx = Math.sin(t * 1.5 + dot.phase) * 25;
+    const dy = Math.cos(t * 2.0 + dot.phase) * 15;
+    const pulsate = 1 + Math.sin(t * 3 + dot.phase) * 0.15;
+
+    drawGlowCircle(ctx, dot.x + dx, dot.y + dy, dot.r * pulsate,
+      { center: '#55ccbb', edge: '#1a7766' }, '#33aa99'
+    );
+  }
+
+  applyNoise(ctx);
+}
+
+// ═══════════════════════════════════════════════════════
+// Animation Loop
+// ═══════════════════════════════════════════════════════
+const c1 = document.getElementById('panel1');
+const c2 = document.getElementById('panel2');
+const c3 = document.getElementById('panel3');
+const ctx1 = c1.getContext('2d');
+const ctx2 = c2.getContext('2d');
+const ctx3 = c3.getContext('2d');
+
+let lastTime = performance.now();
+
+function animate(now) {
+  if (!paused) {
+    const dt = (now - lastTime) / 1000;
+    time += dt * speed;
+  }
+  lastTime = now;
+
+  drawPanel1(ctx1, time);
+  drawPanel2(ctx2, time);
+  drawPanel3(ctx3, time);
+
+  requestAnimationFrame(animate);
+}
+
+requestAnimationFrame(animate);
+
+// ── Controls ──
+document.getElementById('btnSpeed05').onclick = function() {
+  speed = 0.5;
+  document.querySelectorAll('.controls button').forEach(b => b.classList.remove('active'));
+  this.classList.add('active');
+};
+document.getElementById('btnSpeed1').onclick = function() {
+  speed = 1;
+  document.querySelectorAll('.controls button').forEach(b => b.classList.remove('active'));
+  this.classList.add('active');
+};
+document.getElementById('btnSpeed2').onclick = function() {
+  speed = 2;
+  document.querySelectorAll('.controls button').forEach(b => b.classList.remove('active'));
+  this.classList.add('active');
+};
+document.getElementById('btnPause').onclick = function() {
+  paused = !paused;
+  this.textContent = paused ? 'Play' : 'Pause';
+  this.classList.toggle('active', paused);
+};
+</script>
+</body>
+</html>

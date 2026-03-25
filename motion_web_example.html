@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Balancing Node Visualizer</title>
+    <style>
+        :root {
+            --bg-top: #5E2CFF;       
+            --bg-bottom: #FF00CC;    
+            --ball-color: #3b3bff;   
+            --trail-color: 59, 59, 255; 
+            --trail-length: 1;       
+        }
+
+        body, html {
+            margin: 0; padding: 30px 0; width: 100%; min-height: 100%;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            background-color: #f5f5f7; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; gap: 25px;
+        }
+
+        .poster { 
+            position: relative; width: 420px; height: 594px; overflow: hidden; border-radius: 12px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.2); display: flex; justify-content: space-evenly; box-sizing: border-box;
+            background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
+        }
+
+        .track-wrapper { position: relative; width: 40px; height: 100%; }
+
+        .bar-container {
+            position: absolute; top: 100%; left: 0; width: 100%; display: flex; flex-direction: column;
+            align-items: center; will-change: transform;
+        }
+
+        .bar-head {
+            width: 40px; height: 40px; border-radius: 50%;
+            background: radial-gradient(circle at 45% 15%, #ffffff 0%, var(--ball-color) 50%, #15007a 100%);
+            z-index: 2;
+            box-shadow: 
+                0 calc(10px * var(--trail-length)) calc(20px * var(--trail-length)) rgba(var(--trail-color), calc(0.8 * var(--trail-length))),
+                0 calc(25px * var(--trail-length)) calc(40px * var(--trail-length)) rgba(var(--trail-color), calc(0.5 * var(--trail-length))),
+                0 calc(45px * var(--trail-length)) calc(60px * var(--trail-length)) rgba(var(--trail-color), calc(0.3 * var(--trail-length))),
+                0 calc(70px * var(--trail-length)) calc(90px * var(--trail-length)) rgba(var(--trail-color), calc(0.1 * var(--trail-length)));
+        }
+
+        .bar-tail {
+            width: 40px; height: 600px; margin-top: -20px;
+            background: linear-gradient(180deg, rgba(var(--trail-color), 0.9) 0%, rgba(var(--trail-color), 0.3) 40%, rgba(255, 0, 204, 0) 100%);
+            border-radius: 0 0 20px 20px; z-index: 1;
+            opacity: calc(0.5 + Math.min(var(--trail-length), 0.5)); 
+        }
+
+        .bar-head::after {
+            content: ''; position: absolute; width: 40px; height: 25px;
+            background: rgba(var(--trail-color), 0.8); filter: blur(5px); z-index: -1; top: 20px;
+            opacity: var(--trail-length);
+        }
+
+        /* 컨트롤 패널 */
+        .control-panel {
+            width: 420px; background: #ffffff; border-radius: 12px; padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.05); box-sizing: border-box; display: flex; flex-direction: column; gap: 20px;
+        }
+        
+        .control-panel h3 { margin: 0; font-size: 16px; color: #333; text-align: center; }
+        .slider-group { display: flex; flex-direction: column; gap: 10px; }
+        .slider-header { display: flex; justify-content: space-between; align-items: center; }
+        .slider-header label { font-size: 13px; font-weight: 600; color: #555; }
+        .slider-header span { font-size: 13px; color: #5E2CFF; font-weight: 700; background: #f3efff; padding: 2px 8px; border-radius: 6px; }
+
+        input[type=range] { -webkit-appearance: none; width: 100%; height: 6px; background: #e0e5ec; border-radius: 3px; outline: none; cursor: pointer; }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%;
+            background: var(--ball-color, #5E2CFF); box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2); transition: transform 0.1s;
+        }
+        input[type=range]::-webkit-slider-thumb:active { transform: scale(1.2); }
+
+        .styled-select {
+            width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #e0e5ec;
+            background: #f8f9fb; color: #333; font-size: 13px; font-weight: 600; outline: none; cursor: pointer;
+        }
+
+        /* 색상 픽커와 Hex 텍스트 박스를 포함하는 행레이아웃 */
+        .color-row { display: flex; gap: 10px; width: 100%; }
+        .color-input-wrapper { display: flex; align-items: center; background: #f8f9fb; border: 1px solid #e0e5ec; border-radius: 6px; padding: 2px 4px; flex: 1; }
+        
+        .color-picker {
+            -webkit-appearance: none; width: 32px; height: 32px; border: none; background: transparent; cursor: pointer; padding: 0; margin-right: 5px;
+        }
+        .color-picker::-webkit-color-swatch-wrapper { padding: 0; }
+        .color-picker::-webkit-color-swatch { border: none; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.1); }
+        
+        .hex-input {
+            width: 60px; border: none; background: transparent; font-size: 12px; font-family: monospace; color: #333; outline: none; text-align: left;
+        }
+
+        .primary-btn {
+            width: 100%; padding: 12px; border-radius: 6px; border: none;
+            background: var(--ball-color, #5E2CFF); color: white; font-weight: 700; font-size: 14px;
+            cursor: pointer; transition: background 0.2s, transform 0.1s;
+        }
+        .primary-btn:hover { filter: brightness(0.9); }
+        .primary-btn:active { transform: scale(0.98); }
+        .primary-btn.paused { background: #FF00CC; } 
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+</head>
+<body>
+    <div class="poster">
+        <div class="track-wrapper"><div class="bar-container"><div class="bar-head"></div><div class="bar-tail"></div></div></div>
+        <div class="track-wrapper"><div class="bar-container"><div class="bar-head"></div><div class="bar-tail"></div></div></div>
+        <div class="track-wrapper"><div class="bar-container"><div class="bar-head"></div><div class="bar-tail"></div></div></div>
+        <div class="track-wrapper"><div class="bar-container"><div class="bar-head"></div><div class="bar-tail"></div></div></div>
+        <div class="track-wrapper"><div class="bar-container"><div class="bar-head"></div><div class="bar-tail"></div></div></div>
+        <div class="track-wrapper"><div class="bar-container"><div class="bar-head"></div><div class="bar-tail"></div></div></div>
+    </div>
+
+    <!-- 컨트롤 패널 -->
+    <div class="control-panel">
+        <h3>Visualizer Balancing Nodes</h3>
+
+        <div class="slider-group">
+            <div class="slider-header">
+                <label>Background Gradient Color</label>
+            </div>
+            <!-- 색상 선택 박스와 Hex 텍스트 입력기를 나란히 배치 (상/하단용) -->
+            <div class="color-row">
+                <div class="color-input-wrapper">
+                    <input type="color" id="bgTopPicker" class="color-picker" value="#5E2CFF">
+                    <input type="text" id="bgTopHex" class="hex-input" value="#5E2CFF" maxlength="7">
+                </div>
+                <div class="color-input-wrapper">
+                    <input type="color" id="bgBottomPicker" class="color-picker" value="#FF00CC">
+                    <input type="text" id="bgBottomHex" class="hex-input" value="#FF00CC" maxlength="7">
+                </div>
+            </div>
+        </div>
+
+        <div class="slider-group">
+            <div class="slider-header">
+                <label>Ball & Glow Trail Color</label>
+            </div>
+            <div class="color-row">
+                <div class="color-input-wrapper">
+                    <input type="color" id="colorPicker" class="color-picker" value="#3b3bff">
+                    <input type="text" id="colorHex" class="hex-input" value="#3b3bff" maxlength="7">
+                </div>
+            </div>
+        </div>
+
+        <div class="slider-group">
+            <div class="slider-header">
+                <label for="trailInput">Trail Intensity</label>
+                <span id="trailVal">Normal</span>  
+            </div>
+            <input type="range" id="trailInput" min="0" max="2" step="0.1" value="1">
+        </div>
+
+        <div class="slider-group">
+            <div class="slider-header">
+                <label for="motionSelect">Motion Style</label>
+            </div>
+            <select id="motionSelect" class="styled-select">
+                <option value="random">Dynamic Equalizer (Random Pumping)</option>
+                <option value="wave">Smooth Ocean Wave (Sine Ripple)</option>
+                <option value="bounce">Bouncing Ball (Elastic Jump)</option>
+            </select>
+        </div>
+        
+        <div class="slider-group">
+            <div class="slider-header">
+                <label for="heightInput">Max Height Limitation</label>
+                <span id="heightVal">66%</span>  
+            </div>
+            <input type="range" id="heightInput" min="10" max="100" step="1" value="66">
+        </div>
+        
+        <div class="slider-group">
+            <div class="slider-header">
+                <label for="speedInput">Tempo Speed</label>
+                <span id="speedVal">80</span>
+            </div>
+            <input type="range" id="speedInput" min="10" max="100" step="1" value="80">
+        </div>
+
+        <button id="playPauseBtn" class="primary-btn">⏸ Pause Animation</button>
+    </div>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            const bars = document.querySelectorAll('.bar-container');
+            const poster = document.querySelector('.poster');
+            
+            // Hex 인풋 노드들
+            const bgTopPicker = document.getElementById('bgTopPicker');
+            const bgTopHex = document.getElementById('bgTopHex');
+            const bgBottomPicker = document.getElementById('bgBottomPicker');
+            const bgBottomHex = document.getElementById('bgBottomHex');
+            
+            const colorPicker = document.getElementById('colorPicker');
+            const colorHex = document.getElementById('colorHex');
+            
+            const trailInput = document.getElementById('trailInput');
+            const trailVal = document.getElementById('trailVal');
+
+            const motionSelect = document.getElementById('motionSelect');
+            const heightInput = document.getElementById('heightInput');
+            const heightVal = document.getElementById('heightVal');
+            const speedInput = document.getElementById('speedInput');
+            const speedVal = document.getElementById('speedVal');
+            const playPauseBtn = document.getElementById('playPauseBtn');
+
+            let activeTweens = [];
+            let isPaused = false; 
+
+            // HEX 문자열이 올바른 6자리 색상 코드인지 정규식 검사
+            function isValidHex(hex) {
+                return /^#[0-9A-F]{6}$/i.test(hex);
+            }
+
+            // RGB 변환 함수 (투명도 컨트롤을 위해)
+            function hexToRgb(hex) {
+                let r = parseInt(hex.substring(1,3), 16);
+                let g = parseInt(hex.substring(3,5), 16);
+                let b = parseInt(hex.substring(5,7), 16);
+                return `${r}, ${g}, ${b}`;
+            }
+
+            // 커스텀 CSS 변수 싱크 함수 (Color Picker <-> Text Input 양뱡항 동기화)
+            function syncColorInput(pickerEl, hexEl, cssVarName, updateTrailColor = false) {
+                const applyColor = (val, isFromHex = false) => {
+                    // 키보드 입력을 위해 # 문자가 없다면 자동으로 붙여줌
+                    if (!val.startsWith('#') && isFromHex) val = '#' + val;
+                    if (val.length <= 7) hexEl.value = val;
+                    
+                    if (isValidHex(val)) {
+                        pickerEl.value = val; // 컬러 픽커에 연동
+                        document.documentElement.style.setProperty(cssVarName, val);
+                        if (updateTrailColor) {
+                            document.documentElement.style.setProperty('--trail-color', hexToRgb(val));
+                        }
+                    }
+                };
+                // 컬러 픽커가 움직일 때 (Hex 업데이트)
+                pickerEl.addEventListener('input', (e) => applyColor(e.target.value, false));
+                // 유저가 Hex 문자를 직접 타이핑할 때 (Picker 업데이트)
+                hexEl.addEventListener('input', (e) => applyColor(e.target.value, true));
+            }
+
+            syncColorInput(bgTopPicker, bgTopHex, '--bg-top');
+            syncColorInput(bgBottomPicker, bgBottomHex, '--bg-bottom');
+            syncColorInput(colorPicker, colorHex, '--ball-color', true);
+
+            // 잔상 조절 노드
+            trailInput.addEventListener('input', (e) => {
+                const val = e.target.value;
+                document.documentElement.style.setProperty('--trail-length', val);
+                let textStatus = "Normal";
+                if (val == 0) textStatus = "None (끄기)";
+                else if (val < 1) textStatus = "Short";
+                else if (val == 1) textStatus = "Normal";
+                else if (val > 1 && val < 2) textStatus = "Long";
+                else if (val == 2) textStatus = "MAX Extreme";
+                trailVal.textContent = textStatus;
+            });
+
+            // 비주얼라이저 시동
+            function startVisualizer() {
+                activeTweens.forEach(tween => tween.kill());
+                activeTweens = [];
+
+                const posterH = poster.offsetHeight;
+                const heightLimitRatio = parseInt(heightInput.value) / 100;
+                const maxTravelPixels = posterH * heightLimitRatio;
+
+                const speedScore = parseInt(speedInput.value);
+                const baseDuration = Math.max(0.1, 0.9 - (speedScore * 0.008)); 
+                const motionType = motionSelect.value;
+
+                bars.forEach((bar, index) => {
+                    const startY = -gsap.utils.random(20, maxTravelPixels * 0.5);
+                    gsap.set(bar, { y: startY });
+
+                    let tween;
+                    if (motionType === 'random') {
+                        tween = gsap.to(bar, {
+                            y: () => -gsap.utils.random(30, maxTravelPixels), 
+                            duration: () => gsap.utils.random(baseDuration, baseDuration + 0.15),
+                            ease: "power2.out", 
+                            repeat: -1, yoyo: true, yoyoEase: "power1.inOut",
+                            delay: gsap.utils.random(0, 0.2), repeatRefresh: true 
+                        });
+                    } else if (motionType === 'wave') {
+                        tween = gsap.to(bar, {
+                            y: -maxTravelPixels, 
+                            duration: baseDuration + 0.3, ease: "sine.inOut", 
+                            repeat: -1, yoyo: true, delay: index * 0.15
+                        });
+                    } else if (motionType === 'bounce') {
+                        tween = gsap.to(bar, {
+                            y: () => -gsap.utils.random(maxTravelPixels * 0.5, maxTravelPixels), 
+                            duration: baseDuration + 0.4, ease: "back.out(1.7)", 
+                            repeat: -1, yoyo: true, yoyoEase: "power2.in", 
+                            delay: gsap.utils.random(0, 0.3), repeatRefresh: true 
+                        });
+                    }
+                    
+                    if(isPaused) tween.pause();
+                    activeTweens.push(tween);
+                });
+            }
+
+            motionSelect.addEventListener('change', startVisualizer);
+
+            playPauseBtn.addEventListener('click', () => {
+                isPaused = !isPaused;
+                if(isPaused) {
+                    activeTweens.forEach(t => t.pause());
+                    playPauseBtn.textContent = '▶ Resume Animation';
+                    playPauseBtn.classList.add('paused');
+                } else {
+                    activeTweens.forEach(t => t.play());
+                    playPauseBtn.textContent = '⏸ Pause Animation';
+                    playPauseBtn.classList.remove('paused');
+                }
+            });
+
+            heightInput.addEventListener('input', (e) => {
+                heightVal.textContent = e.target.value + '%';
+                startVisualizer();
+            });
+
+            speedInput.addEventListener('input', (e) => {
+                speedVal.textContent = e.target.value;
+                startVisualizer();
+            });
+
+            startVisualizer();
+        });
+    </script>
+</body>
+</html>

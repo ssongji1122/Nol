@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NOL Festival - Motion Background Generator</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0a0f;
+    color: #e0e0e0;
+    font-family: -apple-system, 'Pretendard', 'Segoe UI', sans-serif;
+    display: flex;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Poster Canvas Area ── */
+  .poster-area {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 40px;
+    position: relative;
+  }
+
+  .poster-wrapper {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6), 0 0 80px rgba(100,100,255,0.1);
+  }
+
+  canvas#poster {
+    display: block;
+    border-radius: 12px;
+  }
+
+  /* ── Control Panel ── */
+  .controls {
+    width: 340px;
+    background: #111118;
+    border-left: 1px solid #222;
+    padding: 24px;
+    overflow-y: auto;
+    max-height: 100vh;
+    position: sticky;
+    top: 0;
+  }
+
+  .controls h1 {
+    font-size: 18px;
+    font-weight: 700;
+    margin-bottom: 4px;
+    background: linear-gradient(135deg, #6366f1, #ec4899);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .controls .subtitle {
+    font-size: 12px;
+    color: #666;
+    margin-bottom: 24px;
+  }
+
+  .section {
+    margin-bottom: 20px;
+  }
+
+  .section-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: #888;
+    margin-bottom: 10px;
+  }
+
+  /* Preset buttons */
+  .preset-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .preset-btn {
+    padding: 10px 8px;
+    border: 2px solid #333;
+    border-radius: 8px;
+    background: #1a1a24;
+    color: #ccc;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 600;
+    text-align: center;
+    transition: all 0.2s;
+  }
+
+  .preset-btn:hover { border-color: #555; background: #222230; }
+  .preset-btn.active { border-color: #6366f1; background: #1e1e3a; color: #fff; }
+
+  .preset-btn .dot {
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    margin: 0 auto 6px;
+  }
+
+  /* Motion buttons */
+  .motion-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+  }
+
+  .motion-btn {
+    padding: 10px 8px;
+    border: 2px solid #333;
+    border-radius: 8px;
+    background: #1a1a24;
+    color: #ccc;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 600;
+    text-align: center;
+    transition: all 0.2s;
+  }
+
+  .motion-btn:hover { border-color: #555; }
+  .motion-btn.active { border-color: #ec4899; background: #2a1a28; color: #fff; }
+
+  /* Sliders */
+  .slider-group {
+    margin-bottom: 14px;
+  }
+
+  .slider-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    margin-bottom: 4px;
+    color: #aaa;
+  }
+
+  .slider-label span:last-child {
+    color: #6366f1;
+    font-weight: 600;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    height: 4px;
+    -webkit-appearance: none;
+    background: #333;
+    border-radius: 2px;
+    outline: none;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: #6366f1;
+    cursor: pointer;
+    box-shadow: 0 0 8px rgba(99,102,241,0.4);
+  }
+
+  /* Color pickers */
+  .color-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+
+  .color-row label {
+    font-size: 12px;
+    color: #aaa;
+    width: 80px;
+  }
+
+  input[type="color"] {
+    width: 36px; height: 28px;
+    border: 2px solid #333;
+    border-radius: 6px;
+    background: none;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  /* Action buttons */
+  .action-btn {
+    width: 100%;
+    padding: 12px;
+    border: none;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-bottom: 8px;
+  }
+
+  .btn-primary {
+    background: linear-gradient(135deg, #6366f1, #8b5cf6);
+    color: white;
+  }
+  .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+
+  .btn-secondary {
+    background: #222;
+    color: #ccc;
+    border: 1px solid #333;
+  }
+  .btn-secondary:hover { background: #2a2a35; }
+
+  .btn-danger {
+    background: #dc2626;
+    color: white;
+  }
+
+  /* Recording indicator */
+  .recording-indicator {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: rgba(220, 38, 38, 0.15);
+    border: 1px solid #dc2626;
+    border-radius: 8px;
+    margin-bottom: 12px;
+    font-size: 12px;
+    color: #f87171;
+  }
+
+  .recording-indicator.active { display: flex; }
+
+  .rec-dot {
+    width: 8px; height: 8px;
+    background: #dc2626;
+    border-radius: 50%;
+    animation: pulse 1s ease infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* FPS counter */
+  .fps {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    font-size: 11px;
+    color: #444;
+    font-family: monospace;
+  }
+
+  .divider {
+    height: 1px;
+    background: #222;
+    margin: 16px 0;
+  }
+</style>
+</head>
+<body>
+
+<div class="fps" id="fps">--fps</div>
+
+<div class="poster-area">
+  <div class="poster-wrapper">
+    <canvas id="poster" width="840" height="1188"></canvas>
+  </div>
+</div>
+
+<div class="controls">
+  <h1>NOL Motion Studio</h1>
+  <p class="subtitle">Motion Background Generator v2</p>
+
+  <!-- Theme Presets -->
+  <div class="section">
+    <div class="section-title">Color Theme</div>
+    <div class="preset-grid">
+      <button class="preset-btn active" data-theme="blue" onclick="setTheme('blue')">
+        <div class="dot" style="background: linear-gradient(135deg, #0038F2, #4488FF)"></div>
+        Blue
+      </button>
+      <button class="preset-btn" data-theme="pink" onclick="setTheme('pink')">
+        <div class="dot" style="background: linear-gradient(135deg, #FF00CC, #FF6B9D)"></div>
+        Pink
+      </button>
+      <button class="preset-btn" data-theme="teal" onclick="setTheme('teal')">
+        <div class="dot" style="background: linear-gradient(135deg, #00C9A7, #00D4FF)"></div>
+        Teal
+      </button>
+    </div>
+  </div>
+
+  <!-- Motion Pattern -->
+  <div class="section">
+    <div class="section-title">Motion Pattern</div>
+    <div class="motion-grid">
+      <button class="motion-btn active" data-motion="nwave" onclick="setMotion('nwave')">N-Wave</button>
+      <button class="motion-btn" data-motion="vertical" onclick="setMotion('vertical')">Vertical</button>
+      <button class="motion-btn" data-motion="horizontal" onclick="setMotion('horizontal')">Horizontal</button>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- Parameters -->
+  <div class="section">
+    <div class="section-title">Parameters</div>
+
+    <div class="slider-group">
+      <div class="slider-label"><span>Bar Count</span><span id="barCountVal">7</span></div>
+      <input type="range" id="barCount" min="3" max="15" value="7" oninput="updateParam()">
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label"><span>Bar Width</span><span id="barWidthVal">50</span></div>
+      <input type="range" id="barWidth" min="20" max="100" value="50" oninput="updateParam()">
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label"><span>Speed</span><span id="speedVal">50</span></div>
+      <input type="range" id="speed" min="10" max="100" value="50" oninput="updateParam()">
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label"><span>Amplitude</span><span id="amplitudeVal">60</span></div>
+      <input type="range" id="amplitude" min="10" max="100" value="60" oninput="updateParam()">
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label"><span>Glow Intensity</span><span id="glowVal">70</span></div>
+      <input type="range" id="glow" min="0" max="100" value="70" oninput="updateParam()">
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label"><span>Roughness</span><span id="roughnessVal">0</span></div>
+      <input type="range" id="roughness" min="0" max="100" value="0" oninput="updateParam()">
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label"><span>Bar Alpha</span><span id="barAlphaVal">100</span></div>
+      <input type="range" id="barAlpha" min="10" max="100" value="100" oninput="updateParam()">
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label"><span>Noise / Grain</span><span id="noiseVal">30</span></div>
+      <input type="range" id="noise" min="0" max="100" value="30" oninput="updateParam()">
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- Background Colors -->
+  <div class="section">
+    <div class="section-title">Background</div>
+    <div class="color-row">
+      <label>BG Top</label>
+      <input type="color" id="bgTop" value="#0a0a2e" onchange="updateColors()">
+    </div>
+    <div class="color-row">
+      <label>BG Bottom</label>
+      <input type="color" id="bgBottom" value="#050515" onchange="updateColors()">
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- Bar Colors -->
+  <div class="section">
+    <div class="section-title">Bar Colors</div>
+    <div class="color-row">
+      <label>Top Color</label>
+      <input type="color" id="barTopColor" value="#4488ff" onchange="updateBarColors()">
+    </div>
+    <div class="color-row">
+      <label>Bottom Color</label>
+      <input type="color" id="barBottomColor" value="#ffffff" onchange="updateBarColors()">
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- Ball Setting -->
+  <div class="section">
+    <div class="section-title">Ball</div>
+    <div class="slider-group">
+      <div class="slider-label"><span>Ball on Bar #</span><span id="ballBarVal">3</span></div>
+      <input type="range" id="ballBar" min="0" max="7" value="3" oninput="updateParam()">
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- Actions -->
+  <div class="section">
+    <div class="section-title">Export</div>
+    <div class="recording-indicator" id="recIndicator">
+      <div class="rec-dot"></div>
+      <span id="recStatus">Recording... 0s</span>
+    </div>
+    <button class="action-btn btn-primary" id="recBtn" onclick="toggleRecording()">Record GIF (3s)</button>
+    <button class="action-btn btn-secondary" onclick="pauseResume()">Pause / Resume</button>
+  </div>
+</div>
+
+<!-- GIF.js library -->
+<script src="https://cdn.jsdelivr.net/npm/gif.js@0.2.0/dist/gif.js"></script>
+
+<script>
+// ═══════════════════════════════════════
+// State
+// ═══════════════════════════════════════
+const canvas = document.getElementById('poster');
+const ctx = canvas.getContext('2d');
+const W = canvas.width;
+const H = canvas.height;
+
+let paused = false;
+let time = 0;
+let lastTime = 0;
+let frameCount = 0;
+let fpsTime = 0;
+
+// Noise texture (pre-generated)
+let noiseCanvas, noiseCtx;
+
+const state = {
+  theme: 'blue',
+  motion: 'nwave',
+  barCount: 7,
+  barWidth: 50,
+  speed: 50,
+  amplitude: 60,
+  glow: 70,
+  noise: 30,
+  roughness: 0,    // 0 = smooth/glossy, 100 = matte/rough
+  barAlpha: 100,   // bar opacity 0-100
+  ballBar: 3,      // which bar has the ball (1-based)
+  colors: {
+    bgTop: '#0a0a2e',
+    bgBottom: '#050515',
+    barBright: '#4488ff',
+    barDark: '#0038f2',
+    barTopColor: '#4488ff',
+    barBottomColor: '#ffffff',
+  }
+};
+
+// ═══════════════════════════════════════
+// Theme presets
+// ═══════════════════════════════════════
+const themes = {
+  blue: {
+    bgTop: '#0a0a2e',
+    bgBottom: '#050515',
+    barTopColor: '#4488ff',
+    barBottomColor: '#ffffff',
+  },
+  pink: {
+    bgTop: '#1a0020',
+    bgBottom: '#0d0010',
+    barTopColor: '#ff6bcc',
+    barBottomColor: '#ffffff',
+  },
+  teal: {
+    bgTop: '#001a1a',
+    bgBottom: '#000d0d',
+    barTopColor: '#00e5c8',
+    barBottomColor: '#ffffff',
+  }
+};
+
+// ═══════════════════════════════════════
+// Init noise texture
+// ═══════════════════════════════════════
+function initNoise() {
+  noiseCanvas = document.createElement('canvas');
+  noiseCanvas.width = W;
+  noiseCanvas.height = H;
+  noiseCtx = noiseCanvas.getContext('2d');
+  regenerateNoise();
+}
+
+function regenerateNoise() {
+  const imageData = noiseCtx.createImageData(W, H);
+  const data = imageData.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const v = Math.random() * 255;
+    data[i] = v;
+    data[i + 1] = v;
+    data[i + 2] = v;
+    data[i + 3] = 255;
+  }
+  noiseCtx.putImageData(imageData, 0, 0);
+}
+
+// ═══════════════════════════════════════
+// Color helpers
+// ═══════════════════════════════════════
+function hexToRgb(hex) {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return { r, g, b };
+}
+
+function lerpColor(c1, c2, t) {
+  return {
+    r: Math.round(c1.r + (c2.r - c1.r) * t),
+    g: Math.round(c1.g + (c2.g - c1.g) * t),
+    b: Math.round(c1.b + (c2.b - c1.b) * t),
+  };
+}
+
+// ═══════════════════════════════════════
+// Drawing
+// ═══════════════════════════════════════
+function drawBackground() {
+  const c1 = hexToRgb(state.colors.bgTop);
+  const c2 = hexToRgb(state.colors.bgBottom);
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, `rgb(${c1.r},${c1.g},${c1.b})`);
+  grad.addColorStop(1, `rgb(${c2.r},${c2.g},${c2.b})`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function drawCapsuleBar(cx, yTop, yBottom, barW) {
+  const radius = barW / 2;
+  const barH = yBottom - yTop;
+
+  if (barH < barW) return;
+
+  const topColor = hexToRgb(state.colors.barTopColor);
+  const glowI = state.glow / 100;
+
+  // ── Soft glow behind bar ──
+  if (glowI > 0) {
+    const glowR = barW * 1.5;
+    const grad = ctx.createRadialGradient(cx, yTop + barH * 0.3, radius, cx, yTop + barH * 0.3, glowR);
+    grad.addColorStop(0, `rgba(${topColor.r},${topColor.g},${topColor.b},${glowI * 0.3})`);
+    grad.addColorStop(1, `rgba(${topColor.r},${topColor.g},${topColor.b},0)`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(cx - glowR, yTop - glowR, glowR * 2, barH + glowR * 2);
+  }
+
+  const alpha = state.barAlpha / 100;
+  const roughness = state.roughness / 100;
+
+  // ── Bar body (capsule shape) ──
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, yTop + radius, radius, Math.PI, 0);
+  ctx.lineTo(cx + radius, yBottom - radius);
+  ctx.arc(cx, yBottom - radius, radius, 0, Math.PI);
+  ctx.lineTo(cx - radius, yTop + radius);
+  ctx.closePath();
+
+  // Vertical gradient using customizable color stops
+  ctx.fillStyle = buildBarGradient(ctx, yTop, yBottom, alpha);
+  ctx.fill();
+
+  // ── Specular highlight (controlled by roughness) ──
+  const specular = (1 - roughness) * 0.15;
+  if (specular > 0.01) {
+    ctx.beginPath();
+    ctx.arc(cx, yTop + radius, radius, Math.PI, 0);
+    ctx.lineTo(cx + radius, yBottom - radius);
+    ctx.arc(cx, yBottom - radius, radius, 0, Math.PI);
+    ctx.lineTo(cx - radius, yTop + radius);
+    ctx.closePath();
+
+    const hlGrad = ctx.createLinearGradient(cx - radius, 0, cx + radius, 0);
+    hlGrad.addColorStop(0, `rgba(255,255,255,0)`);
+    hlGrad.addColorStop(0.3, `rgba(255,255,255,${specular})`);
+    hlGrad.addColorStop(0.45, `rgba(255,255,255,${specular * 0.3})`);
+    hlGrad.addColorStop(1, `rgba(255,255,255,0)`);
+    ctx.fillStyle = hlGrad;
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+// Build vertical gradient for bar body using top/bottom colors
+function buildBarGradient(ctx, yTop, yBottom, alpha) {
+  const tc = hexToRgb(state.colors.barTopColor);
+  const bc = hexToRgb(state.colors.barBottomColor);
+  const bodyGrad = ctx.createLinearGradient(0, yTop, 0, yBottom);
+  bodyGrad.addColorStop(0, `rgba(${tc.r},${tc.g},${tc.b},${alpha})`);
+  bodyGrad.addColorStop(1, `rgba(${bc.r},${bc.g},${bc.b},${alpha})`);
+  return bodyGrad;
+}
+
+function drawBall(cx, cy, radius) {
+  const tc = hexToRgb(state.colors.barTopColor);
+  const bc = hexToRgb(state.colors.barBottomColor);
+  const alpha = state.barAlpha / 100;
+  const glowI = state.glow / 100;
+
+  // Soft glow behind ball
+  if (glowI > 0) {
+    const glowR = radius * 2.5;
+    const gGrad = ctx.createRadialGradient(cx, cy, radius * 0.3, cx, cy, glowR);
+    gGrad.addColorStop(0, `rgba(${tc.r},${tc.g},${tc.b},${glowI * 0.25})`);
+    gGrad.addColorStop(1, `rgba(${tc.r},${tc.g},${tc.b},0)`);
+    ctx.fillStyle = gGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Ball body with vertical gradient (top color → bottom color)
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.closePath();
+
+  const ballGrad = ctx.createLinearGradient(cx, cy - radius, cx, cy + radius);
+  ballGrad.addColorStop(0, `rgba(${tc.r},${tc.g},${tc.b},${alpha})`);
+  ballGrad.addColorStop(1, `rgba(${bc.r},${bc.g},${bc.b},${alpha})`);
+  ctx.fillStyle = ballGrad;
+  ctx.fill();
+
+  // Specular highlight on ball
+  const roughness = state.roughness / 100;
+  const specular = (1 - roughness) * 0.3;
+  if (specular > 0.01) {
+    const hlGrad = ctx.createRadialGradient(cx - radius * 0.25, cy - radius * 0.3, radius * 0.05, cx, cy, radius);
+    hlGrad.addColorStop(0, `rgba(255,255,255,${specular})`);
+    hlGrad.addColorStop(0.5, `rgba(255,255,255,${specular * 0.15})`);
+    hlGrad.addColorStop(1, `rgba(255,255,255,0)`);
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fillStyle = hlGrad;
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function drawNoise() {
+  if (state.noise <= 0) return;
+  // Regenerate noise every ~10 frames for variation
+  if (frameCount % 8 === 0) regenerateNoise();
+  ctx.globalAlpha = state.noise / 500;
+  ctx.drawImage(noiseCanvas, 0, 0);
+  ctx.globalAlpha = 1;
+}
+
+// ═══════════════════════════════════════
+// Motion calculations
+// ═══════════════════════════════════════
+function getBarHeights(t) {
+  const n = state.barCount;
+  const amp = state.amplitude / 100;
+  const heights = [];
+
+  switch (state.motion) {
+    case 'nwave': {
+      // N-shape: tall → diagonal down → tall, with wave animation
+      for (let i = 0; i < n; i++) {
+        const nPos = i / (n - 1); // 0..1
+        // N shape: up-down-up
+        let nShape;
+        if (nPos < 0.33) nShape = 1.0 - nPos * 1.5;
+        else if (nPos < 0.66) nShape = 0.5 + (nPos - 0.33) * 1.5;
+        else nShape = 1.0;
+
+        const phase = t * 3 - i * 0.7;
+        const wave = Math.sin(phase) * 0.2 * amp + Math.sin(phase * 2.3) * 0.08 * amp;
+        heights.push(nShape + wave);
+      }
+      break;
+    }
+    case 'vertical': {
+      // Equalizer bounce
+      for (let i = 0; i < n; i++) {
+        const phase = i * (Math.PI * 2 / n);
+        const h = 0.5 +
+          Math.sin(t * 2.5 + phase) * 0.25 * amp +
+          Math.sin(t * 4.1 + phase * 1.3) * 0.12 * amp +
+          Math.sin(t * 1.7 + phase * 0.6) * 0.08 * amp;
+        heights.push(Math.max(0.15, h));
+      }
+      break;
+    }
+    case 'horizontal': {
+      // Traveling wave
+      for (let i = 0; i < n; i++) {
+        const wavePos = ((t * 1.5) % 1) * n;
+        const dist = Math.abs(((i - wavePos) % n + n) % n - n / 2);
+        const bump = Math.exp(-(dist * dist) / 3) * 0.5 * amp;
+        const base = 0.35 + 0.1 * Math.sin(i * 0.5);
+        heights.push(base + bump);
+      }
+      break;
+    }
+  }
+
+  return heights;
+}
+
+// ═══════════════════════════════════════
+// Main render loop
+// ═══════════════════════════════════════
+function render(timestamp) {
+  if (!lastTime) lastTime = timestamp;
+  const dt = (timestamp - lastTime) / 1000;
+  lastTime = timestamp;
+
+  if (!paused) {
+    time += dt * (state.speed / 50);
+  }
+
+  // FPS
+  frameCount++;
+  fpsTime += dt;
+  if (fpsTime >= 1) {
+    document.getElementById('fps').textContent = Math.round(frameCount / fpsTime) + ' fps';
+    frameCount = 0;
+    fpsTime = 0;
+  }
+
+  // ── Draw ──
+  drawBackground();
+
+  const heights = getBarHeights(time);
+  const n = state.barCount;
+  const barW = state.barWidth * (W / 420);
+  const gap = barW * 0.5;
+  const totalW = n * barW + (n - 1) * gap;
+  const startX = (W - totalW) / 2 + barW / 2;
+  const baseY = H * 0.92;
+  const maxBarH = H * 0.82;
+  // Draw bars
+  for (let i = 0; i < n; i++) {
+    const cx = startX + i * (barW + gap);
+    const barH = heights[i] * maxBarH;
+    const yTop = baseY - barH;
+    const yBottom = baseY;
+
+    drawCapsuleBar(cx, yTop, yBottom, barW);
+  }
+
+  // Draw ball inside a specific bar (slider-like, up and down)
+  if (state.ballBar > 0 && state.ballBar <= n) {
+    const bi = state.ballBar - 1; // 0-based index
+    const ballCx = startX + bi * (barW + gap);
+    const ballBarH = heights[bi] * maxBarH;
+    const ballYTop = baseY - ballBarH;
+    const ballYBottom = baseY;
+    const ballRadius = barW * 0.5;
+    // Ball oscillates up and down within the bar
+    const ballT = (Math.sin(time * 2) + 1) / 2; // 0..1
+    const margin = ballRadius * 1.5;
+    const ballCy = ballYTop + margin + ballT * (ballBarH - margin * 2);
+    drawBall(ballCx, ballCy, ballRadius);
+  }
+
+
+  // Noise overlay
+  drawNoise();
+
+  // Recording capture
+  if (recording && gif) {
+    recFrameCount++;
+    if (recFrameCount % 2 === 0) { // capture every other frame for file size
+      gif.addFrame(ctx, { copy: true, delay: 42 });
+    }
+  }
+
+  requestAnimationFrame(render);
+}
+
+// ═══════════════════════════════════════
+// Controls
+// ═══════════════════════════════════════
+function setTheme(name) {
+  state.theme = name;
+  const t = themes[name];
+  state.colors = {
+    bgTop: t.bgTop,
+    bgBottom: t.bgBottom,
+    barTopColor: t.barTopColor,
+    barBottomColor: t.barBottomColor,
+  };
+
+  // Update color pickers
+  document.getElementById('bgTop').value = t.bgTop;
+  document.getElementById('bgBottom').value = t.bgBottom;
+  document.getElementById('barTopColor').value = t.barTopColor;
+  document.getElementById('barBottomColor').value = t.barBottomColor;
+
+  // Update button states
+  document.querySelectorAll('.preset-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.theme === name);
+  });
+}
+
+function setMotion(name) {
+  state.motion = name;
+  document.querySelectorAll('.motion-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.motion === name);
+  });
+}
+
+function updateParam() {
+  state.barCount = parseInt(document.getElementById('barCount').value);
+  state.barWidth = parseInt(document.getElementById('barWidth').value);
+  state.speed = parseInt(document.getElementById('speed').value);
+  state.amplitude = parseInt(document.getElementById('amplitude').value);
+  state.glow = parseInt(document.getElementById('glow').value);
+  state.roughness = parseInt(document.getElementById('roughness').value);
+  state.barAlpha = parseInt(document.getElementById('barAlpha').value);
+  state.noise = parseInt(document.getElementById('noise').value);
+  state.ballBar = parseInt(document.getElementById('ballBar').value);
+
+  // Clamp ballBar to valid range
+  const ballBarSlider = document.getElementById('ballBar');
+  ballBarSlider.max = state.barCount;
+
+  document.getElementById('barCountVal').textContent = state.barCount;
+  document.getElementById('barWidthVal').textContent = state.barWidth;
+  document.getElementById('speedVal').textContent = state.speed;
+  document.getElementById('amplitudeVal').textContent = state.amplitude;
+  document.getElementById('glowVal').textContent = state.glow;
+  document.getElementById('roughnessVal').textContent = state.roughness;
+  document.getElementById('barAlphaVal').textContent = state.barAlpha;
+  document.getElementById('noiseVal').textContent = state.noise;
+  document.getElementById('ballBarVal').textContent = state.ballBar === 0 ? 'Off' : state.ballBar;
+}
+
+function updateColors() {
+  state.colors.bgTop = document.getElementById('bgTop').value;
+  state.colors.bgBottom = document.getElementById('bgBottom').value;
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+}
+
+function updateBarColors() {
+  state.colors.barTopColor = document.getElementById('barTopColor').value;
+  state.colors.barBottomColor = document.getElementById('barBottomColor').value;
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+}
+
+function pauseResume() {
+  paused = !paused;
+}
+
+// ═══════════════════════════════════════
+// GIF Recording
+// ═══════════════════════════════════════
+let recording = false;
+let gif = null;
+let recFrameCount = 0;
+let recStartTime = 0;
+let recTimer = null;
+
+function toggleRecording() {
+  if (recording) {
+    stopRecording();
+  } else {
+    startRecording();
+  }
+}
+
+function startRecording() {
+  recording = true;
+  recFrameCount = 0;
+  recStartTime = Date.now();
+
+  const recBtn = document.getElementById('recBtn');
+  recBtn.textContent = 'Stop Recording';
+  recBtn.className = 'action-btn btn-danger';
+
+  const indicator = document.getElementById('recIndicator');
+  indicator.classList.add('active');
+
+  gif = new GIF({
+    workers: 2,
+    quality: 10,
+    width: W,
+    height: H,
+    workerScript: 'https://cdn.jsdelivr.net/npm/gif.js@0.2.0/dist/gif.worker.js'
+  });
+
+  // Auto stop after 3 seconds
+  recTimer = setInterval(() => {
+    const elapsed = ((Date.now() - recStartTime) / 1000).toFixed(1);
+    document.getElementById('recStatus').textContent = `Recording... ${elapsed}s`;
+    if (elapsed >= 3) {
+      stopRecording();
+    }
+  }, 100);
+}
+
+function stopRecording() {
+  recording = false;
+  clearInterval(recTimer);
+
+  const recBtn = document.getElementById('recBtn');
+  recBtn.textContent = 'Rendering GIF...';
+  recBtn.disabled = true;
+
+  const indicator = document.getElementById('recIndicator');
+  indicator.classList.remove('active');
+
+  gif.on('finished', function(blob) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `nol_motion_${state.theme}_${state.motion}.gif`;
+    a.click();
+    URL.revokeObjectURL(url);
+
+    recBtn.textContent = 'Record GIF (3s)';
+    recBtn.className = 'action-btn btn-primary';
+    recBtn.disabled = false;
+  });
+
+  gif.render();
+}
+
+// ═══════════════════════════════════════
+// Init
+// ═══════════════════════════════════════
+initNoise();
+setTheme('blue');
+requestAnimationFrame(render);
+</script>
+
+</body>
+</html>
