@@ -22,7 +22,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 40px;
+    padding: 20px;
     position: relative;
   }
 
@@ -40,10 +40,10 @@
 
   /* ── Control Panel ── */
   .controls {
-    width: 340px;
+    width: 300px;
     background: #111118;
     border-left: 1px solid #222;
-    padding: 24px;
+    padding: 18px;
     overflow-y: auto;
     max-height: 100vh;
     position: sticky;
@@ -272,7 +272,7 @@
 
 <div class="poster-area">
   <div class="poster-wrapper">
-    <canvas id="poster" width="840" height="1188"></canvas>
+    <canvas id="poster" width="560" height="792"></canvas>
   </div>
 </div>
 
@@ -323,6 +323,11 @@
     <div class="slider-group">
       <div class="slider-label"><span>Bar Width</span><span id="barWidthVal">50</span></div>
       <input type="range" id="barWidth" min="20" max="100" value="50" oninput="updateParam()">
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label"><span>Bar Height</span><span id="barHeightVal">82</span></div>
+      <input type="range" id="barHeight" min="20" max="100" value="82" oninput="updateParam()">
     </div>
 
     <div class="slider-group">
@@ -437,6 +442,7 @@ const state = {
   motion: 'nwave',
   barCount: 7,
   barWidth: 50,
+  barHeight: 82,
   speed: 50,
   amplitude: 60,
   glow: 70,
@@ -735,12 +741,12 @@ function render(timestamp) {
 
   const heights = getBarHeights(time);
   const n = state.barCount;
-  const barW = state.barWidth * (W / 420);
+  const barW = state.barWidth * (W / 560);
   const gap = barW * 0.5;
   const totalW = n * barW + (n - 1) * gap;
   const startX = (W - totalW) / 2 + barW / 2;
   const baseY = H * 0.92;
-  const maxBarH = H * 0.82;
+  const maxBarH = H * (state.barHeight / 100);
   // Draw bars
   for (let i = 0; i < n; i++) {
     const cx = startX + i * (barW + gap);
@@ -759,10 +765,8 @@ function render(timestamp) {
     const ballYTop = baseY - ballBarH;
     const ballYBottom = baseY;
     const ballRadius = barW * 0.5;
-    // Ball oscillates up and down within the bar
-    const ballT = (Math.sin(time * 2) + 1) / 2; // 0..1
-    const margin = ballRadius * 1.5;
-    const ballCy = ballYTop + margin + ballT * (ballBarH - margin * 2);
+    // Ball sticks to the top of the bar and moves with it
+    const ballCy = ballYTop + ballRadius;
     drawBall(ballCx, ballCy, ballRadius);
   }
 
@@ -816,6 +820,7 @@ function setMotion(name) {
 function updateParam() {
   state.barCount = parseInt(document.getElementById('barCount').value);
   state.barWidth = parseInt(document.getElementById('barWidth').value);
+  state.barHeight = parseInt(document.getElementById('barHeight').value);
   state.speed = parseInt(document.getElementById('speed').value);
   state.amplitude = parseInt(document.getElementById('amplitude').value);
   state.glow = parseInt(document.getElementById('glow').value);
@@ -830,6 +835,7 @@ function updateParam() {
 
   document.getElementById('barCountVal').textContent = state.barCount;
   document.getElementById('barWidthVal').textContent = state.barWidth;
+  document.getElementById('barHeightVal').textContent = state.barHeight;
   document.getElementById('speedVal').textContent = state.speed;
   document.getElementById('amplitudeVal').textContent = state.amplitude;
   document.getElementById('glowVal').textContent = state.glow;
