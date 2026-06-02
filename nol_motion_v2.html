@@ -355,10 +355,6 @@
       <input type="range" id="barAlpha" min="10" max="100" value="100" oninput="updateParam()">
     </div>
 
-    <div class="slider-group">
-      <div class="slider-label"><span>Noise / Grain</span><span id="noiseVal">30</span></div>
-      <input type="range" id="noise" min="0" max="100" value="30" oninput="updateParam()">
-    </div>
   </div>
 
   <div class="divider"></div>
@@ -368,11 +364,11 @@
     <div class="section-title">Background</div>
     <div class="color-row">
       <label>BG Top</label>
-      <input type="color" id="bgTop" value="#0a0a2e" onchange="updateColors()">
+      <input type="color" id="bgTop" value="#000008" onchange="updateColors()">
     </div>
     <div class="color-row">
       <label>BG Bottom</label>
-      <input type="color" id="bgBottom" value="#050515" onchange="updateColors()">
+      <input type="color" id="bgBottom" value="#000005" onchange="updateColors()">
     </div>
   </div>
 
@@ -383,11 +379,11 @@
     <div class="section-title">Bar Colors</div>
     <div class="color-row">
       <label>Top Color</label>
-      <input type="color" id="barTopColor" value="#4488ff" onchange="updateBarColors()">
+      <input type="color" id="barTopColor" value="#2266FF" onchange="updateBarColors()">
     </div>
     <div class="color-row">
       <label>Bottom Color</label>
-      <input type="color" id="barBottomColor" value="#ffffff" onchange="updateBarColors()">
+      <input type="color" id="barBottomColor" value="#b8d4ff" onchange="updateBarColors()">
     </div>
   </div>
 
@@ -420,6 +416,14 @@
 <script src="https://cdn.jsdelivr.net/npm/gif.js@0.2.0/dist/gif.js"></script>
 
 <script>
+// Pre-fetch gif.worker.js as Blob URL to avoid cross-origin Worker restriction
+let gifWorkerBlobUrl = null;
+fetch('https://cdn.jsdelivr.net/npm/gif.js@0.2.0/dist/gif.worker.js')
+  .then(r => r.blob())
+  .then(blob => { gifWorkerBlobUrl = URL.createObjectURL(blob); });
+</script>
+
+<script>
 // ═══════════════════════════════════════
 // State
 // ═══════════════════════════════════════
@@ -437,8 +441,12 @@ let fpsTime = 0;
 // Noise texture (pre-generated)
 let noiseCanvas, noiseCtx;
 
+// Pre-load pattern background images
+const nwaveBgImg = new Image();
+nwaveBgImg.src = 'BBB/NOP_pattern_1.png';
+
 const state = {
-  theme: 'blue',
+  theme: 'nwave',
   motion: 'nwave',
   barCount: 7,
   barWidth: 50,
@@ -446,17 +454,17 @@ const state = {
   speed: 50,
   amplitude: 60,
   glow: 70,
-  noise: 30,
+  noise: 0,
   roughness: 0,    // 0 = smooth/glossy, 100 = matte/rough
   barAlpha: 100,   // bar opacity 0-100
   ballBar: 3,      // which bar has the ball (1-based)
   colors: {
-    bgTop: '#0a0a2e',
-    bgBottom: '#050515',
+    bgTop: '#000008',
+    bgBottom: '#000005',
     barBright: '#4488ff',
     barDark: '#0038f2',
-    barTopColor: '#4488ff',
-    barBottomColor: '#ffffff',
+    barTopColor: '#2266FF',
+    barBottomColor: '#b8d4ff',
   }
 };
 
@@ -464,23 +472,29 @@ const state = {
 // Theme presets
 // ═══════════════════════════════════════
 const themes = {
+  nwave: {
+    bgTop: '#000008',
+    bgBottom: '#000005',
+    barTopColor: '#2266FF',
+    barBottomColor: '#b8d4ff',
+  },
   blue: {
-    bgTop: '#0a0a2e',
-    bgBottom: '#050515',
-    barTopColor: '#4488ff',
-    barBottomColor: '#ffffff',
+    bgTop: '#ffffff',
+    bgBottom: '#f8f8ff',
+    barTopColor: '#0038F2',
+    barBottomColor: '#b8d4ff',
   },
   pink: {
-    bgTop: '#1a0020',
-    bgBottom: '#0d0010',
-    barTopColor: '#ff6bcc',
-    barBottomColor: '#ffffff',
+    bgTop: '#ffffff',
+    bgBottom: '#f8f0f5',
+    barTopColor: '#FF00CC',
+    barBottomColor: '#ffb8e6',
   },
   teal: {
-    bgTop: '#001a1a',
-    bgBottom: '#000d0d',
-    barTopColor: '#00e5c8',
-    barBottomColor: '#ffffff',
+    bgTop: '#ffffff',
+    bgBottom: '#ffffff',
+    barTopColor: '#00D4A0',
+    barBottomColor: '#b8fff0',
   }
 };
 
@@ -602,7 +616,8 @@ function buildBarGradient(ctx, yTop, yBottom, alpha) {
   const bc = hexToRgb(state.colors.barBottomColor);
   const bodyGrad = ctx.createLinearGradient(0, yTop, 0, yBottom);
   bodyGrad.addColorStop(0, `rgba(${tc.r},${tc.g},${tc.b},${alpha})`);
-  bodyGrad.addColorStop(1, `rgba(${bc.r},${bc.g},${bc.b},${alpha})`);
+  bodyGrad.addColorStop(0.6, `rgba(${bc.r},${bc.g},${bc.b},${alpha * 0.7})`);
+  bodyGrad.addColorStop(1, `rgba(${bc.r},${bc.g},${bc.b},${alpha * 0.05})`);
   return bodyGrad;
 }
 
@@ -653,6 +668,66 @@ function drawBall(cx, cy, radius) {
   ctx.restore();
 }
 
+function drawHorizontalCapsule(cx, cy, width, barH) {
+  const radius = barH / 2;
+  if (width < barH) return;
+
+  const tc = hexToRgb(state.colors.barTopColor);
+  const bc = hexToRgb(state.colors.barBottomColor);
+  const alpha = state.barAlpha / 100;
+  const glowI = state.glow / 100;
+
+  // Glow
+  if (glowI > 0) {
+    const glowR = barH * 1.5;
+    const grad = ctx.createRadialGradient(cx, cy, radius, cx, cy, glowR);
+    grad.addColorStop(0, `rgba(${tc.r},${tc.g},${tc.b},${glowI * 0.15})`);
+    grad.addColorStop(1, `rgba(${tc.r},${tc.g},${tc.b},0)`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(cx - width/2 - glowR, cy - glowR, width + glowR*2, glowR*2);
+  }
+
+  // Capsule body (horizontal)
+  ctx.save();
+  ctx.beginPath();
+  const left = cx - width / 2;
+  const right = cx + width / 2;
+  ctx.arc(left + radius, cy, radius, Math.PI * 0.5, Math.PI * 1.5);
+  ctx.lineTo(right - radius, cy - radius);
+  ctx.arc(right - radius, cy, radius, Math.PI * 1.5, Math.PI * 0.5);
+  ctx.lineTo(left + radius, cy + radius);
+  ctx.closePath();
+
+  // Horizontal gradient: solid left → fade out right
+  const hGrad = ctx.createLinearGradient(left, 0, right, 0);
+  hGrad.addColorStop(0, `rgba(${tc.r},${tc.g},${tc.b},${alpha})`);
+  hGrad.addColorStop(0.5, `rgba(${bc.r},${bc.g},${bc.b},${alpha * 0.6})`);
+  hGrad.addColorStop(1, `rgba(${bc.r},${bc.g},${bc.b},${alpha * 0.05})`);
+  ctx.fillStyle = hGrad;
+  ctx.fill();
+
+  // Specular highlight
+  const roughness = state.roughness / 100;
+  const specular = (1 - roughness) * 0.12;
+  if (specular > 0.01) {
+    ctx.beginPath();
+    ctx.arc(left + radius, cy, radius, Math.PI * 0.5, Math.PI * 1.5);
+    ctx.lineTo(right - radius, cy - radius);
+    ctx.arc(right - radius, cy, radius, Math.PI * 1.5, Math.PI * 0.5);
+    ctx.lineTo(left + radius, cy + radius);
+    ctx.closePath();
+    const hlGrad = ctx.createLinearGradient(0, cy - radius, 0, cy + radius);
+    hlGrad.addColorStop(0, `rgba(255,255,255,0)`);
+    hlGrad.addColorStop(0.3, `rgba(255,255,255,${specular})`);
+    hlGrad.addColorStop(0.5, `rgba(255,255,255,${specular * 0.3})`);
+    hlGrad.addColorStop(1, `rgba(255,255,255,0)`);
+    ctx.fillStyle = hlGrad;
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
 function drawNoise() {
   if (state.noise <= 0) return;
   // Regenerate noise every ~10 frames for variation
@@ -688,14 +763,15 @@ function getBarHeights(t) {
       break;
     }
     case 'vertical': {
-      // Equalizer bounce
+      // Base heights matching pattern image (left to right, progressively taller)
+      const basePattern = [0.35, 0.30, 0.40, 0.38, 0.55, 0.60, 0.50];
+      const count = Math.min(n, basePattern.length);
       for (let i = 0; i < n; i++) {
+        const base = i < basePattern.length ? basePattern[i] : 0.4;
         const phase = i * (Math.PI * 2 / n);
-        const h = 0.5 +
-          Math.sin(t * 2.5 + phase) * 0.25 * amp +
-          Math.sin(t * 4.1 + phase * 1.3) * 0.12 * amp +
-          Math.sin(t * 1.7 + phase * 0.6) * 0.08 * amp;
-        heights.push(Math.max(0.15, h));
+        const bounce = Math.sin(t * 2.5 + phase) * 0.08 * amp
+                     + Math.sin(t * 4.1 + phase * 1.3) * 0.04 * amp;
+        heights.push(Math.max(0.15, base + bounce));
       }
       break;
     }
@@ -713,6 +789,139 @@ function getBarHeights(t) {
   }
 
   return heights;
+}
+
+// ═══════════════════════════════════════
+// N-Wave Curved Stroke helpers
+// ═══════════════════════════════════════
+function getNWavePath(w, h, t) {
+  const amp = state.amplitude / 100;
+  const wobble = Math.sin(t * 1.5) * 0.015 * amp;
+
+  // Upper stroke (darker blue, back layer) — thick left, thinner right
+  // Each point has: x, y, widthMultiplier (1.0 = base width)
+  const pathUpper = [
+    { x: -0.10, y: 0.05 + wobble,  wm: 1.6 },
+    { x: 0.12,  y: 0.55 - wobble,  wm: 1.3 },
+    { x: 0.38,  y: -0.05 + wobble, wm: 1.0 },
+    { x: 0.60,  y: 0.50 - wobble,  wm: 0.7 },
+    { x: 0.85,  y: 0.00 + wobble,  wm: 0.4 },
+  ];
+
+  // Lower stroke (lighter blue, front layer) — also tapers
+  const pathLower = [
+    { x: -0.05, y: 0.45 + wobble,  wm: 1.4 },
+    { x: 0.20,  y: 0.95 - wobble,  wm: 1.1 },
+    { x: 0.45,  y: 0.35 + wobble,  wm: 0.8 },
+    { x: 0.68,  y: 0.95 - wobble,  wm: 0.55 },
+    { x: 0.95,  y: 0.40 + wobble,  wm: 0.3 },
+  ];
+
+  return { pathUpper, pathLower };
+}
+
+function drawThickZigzagPath(points, baseStrokeWidth, alphaMultiplier) {
+  const tc = hexToRgb(state.colors.barTopColor);
+  const bc = hexToRgb(state.colors.barBottomColor);
+  const alpha = (state.barAlpha / 100) * alphaMultiplier;
+
+  const pts = points.map(p => ({ x: p.x * W, y: p.y * H, wm: p.wm || 1.0 }));
+
+  // Build outline by computing per-SEGMENT normals and joining with bevel at vertices
+  const leftSide = [];
+  const rightSide = [];
+
+  // Compute segment normals
+  const segNormals = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const dx = pts[i + 1].x - pts[i].x;
+    const dy = pts[i + 1].y - pts[i].y;
+    const len = Math.sqrt(dx * dx + dy * dy) || 1;
+    segNormals.push({ nx: -dy / len, ny: dx / len });
+  }
+
+  // Start cap: use first segment's normal
+  const hw0 = baseStrokeWidth * pts[0].wm / 2;
+  leftSide.push({ x: pts[0].x + segNormals[0].nx * hw0, y: pts[0].y + segNormals[0].ny * hw0 });
+  rightSide.push({ x: pts[0].x - segNormals[0].nx * hw0, y: pts[0].y - segNormals[0].ny * hw0 });
+
+  // For each interior vertex, add BOTH segment normals (bevel join)
+  for (let i = 1; i < pts.length - 1; i++) {
+    const hw = baseStrokeWidth * pts[i].wm / 2;
+    const n1 = segNormals[i - 1]; // incoming segment normal
+    const n2 = segNormals[i];     // outgoing segment normal
+
+    // Add both offset points for bevel effect
+    leftSide.push({ x: pts[i].x + n1.nx * hw, y: pts[i].y + n1.ny * hw });
+    leftSide.push({ x: pts[i].x + n2.nx * hw, y: pts[i].y + n2.ny * hw });
+    rightSide.push({ x: pts[i].x - n1.nx * hw, y: pts[i].y - n1.ny * hw });
+    rightSide.push({ x: pts[i].x - n2.nx * hw, y: pts[i].y - n2.ny * hw });
+  }
+
+  // End cap: use last segment's normal
+  const lastIdx = pts.length - 1;
+  const hwN = baseStrokeWidth * pts[lastIdx].wm / 2;
+  const nLast = segNormals[segNormals.length - 1];
+  leftSide.push({ x: pts[lastIdx].x + nLast.nx * hwN, y: pts[lastIdx].y + nLast.ny * hwN });
+  rightSide.push({ x: pts[lastIdx].x - nLast.nx * hwN, y: pts[lastIdx].y - nLast.ny * hwN });
+
+  // Draw filled shape: left side forward → round end cap → right side backward → round start cap
+  ctx.save();
+
+  // Vertical gradient matching reference
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, `rgba(${tc.r},${tc.g},${tc.b},${alpha})`);
+  grad.addColorStop(0.5, `rgba(${bc.r},${bc.g},${bc.b},${alpha * 0.8})`);
+  grad.addColorStop(1, `rgba(${bc.r},${bc.g},${bc.b},${alpha * 0.3})`);
+  ctx.fillStyle = grad;
+
+  ctx.beginPath();
+  // Left side forward
+  ctx.moveTo(leftSide[0].x, leftSide[0].y);
+  for (let i = 1; i < leftSide.length; i++) {
+    ctx.lineTo(leftSide[i].x, leftSide[i].y);
+  }
+  // Round end cap
+  const lastPt = subdivided[subdivided.length - 1];
+  const lastR = baseStrokeWidth * lastPt.wm / 2;
+  const lastLeft = leftSide[leftSide.length - 1];
+  const endAngle = Math.atan2(lastLeft.y - lastPt.y, lastLeft.x - lastPt.x);
+  ctx.arc(lastPt.x, lastPt.y, lastR, endAngle, endAngle + Math.PI);
+
+  // Right side backward
+  for (let i = rightSide.length - 1; i >= 0; i--) {
+    ctx.lineTo(rightSide[i].x, rightSide[i].y);
+  }
+  // Round start cap
+  const firstPt = subdivided[0];
+  const firstR = baseStrokeWidth * firstPt.wm / 2;
+  const firstRight = rightSide[0];
+  const startAngle = Math.atan2(firstRight.y - firstPt.y, firstRight.x - firstPt.x);
+  ctx.arc(firstPt.x, firstPt.y, firstR, startAngle, startAngle + Math.PI);
+
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function getBallPosOnPath(points, progress) {
+  const totalSegments = points.length - 1;
+  const segProgress = progress * totalSegments;
+  const segIdx = Math.min(Math.floor(segProgress), totalSegments - 1);
+  const segFrac = segProgress - segIdx;
+
+  const p1 = points[segIdx];
+  const p2 = points[segIdx + 1];
+
+  // Interpolate width multiplier too
+  const wm1 = p1.wm || 1.0;
+  const wm2 = p2.wm || 1.0;
+
+  return {
+    x: (p1.x + (p2.x - p1.x) * segFrac) * W,
+    y: (p1.y + (p2.y - p1.y) * segFrac) * H,
+    wm: wm1 + (wm2 - wm1) * segFrac,  // interpolated width at this position
+  };
 }
 
 // ═══════════════════════════════════════
@@ -737,42 +946,173 @@ function render(timestamp) {
   }
 
   // ── Draw ──
-  drawBackground();
+  if (state.motion === 'nwave') {
+    // Draw the actual pattern image as background
+    if (nwaveBgImg.complete) {
+      ctx.drawImage(nwaveBgImg, 0, 0, W, H);
+    } else {
+      drawBackground(); // fallback while loading
+    }
 
-  const heights = getBarHeights(time);
-  const n = state.barCount;
-  const barW = state.barWidth * (W / 560);
-  const gap = barW * 0.5;
-  const totalW = n * barW + (n - 1) * gap;
-  const startX = (W - totalW) / 2 + barW / 2;
-  const baseY = H * 0.92;
-  const maxBarH = H * (state.barHeight / 100);
-  // Draw bars
-  for (let i = 0; i < n; i++) {
-    const cx = startX + i * (barW + gap);
-    const barH = heights[i] * maxBarH;
-    const yTop = baseY - barH;
-    const yBottom = baseY;
+    // Ball follows the lower (lighter blue) N stroke center line
+    // Pixel-scanned for light blue (R>140,G>155) + estimated hidden section
+    const pathLower = [
+      { x: 0.036, y: 0.525, wm: 80 },    // entering left (wide)
+      { x: 0.071, y: 0.542, wm: 75 },    // first dip area
+      { x: 0.107, y: 0.543, wm: 70 },    // bottom of first curve
+      { x: 0.143, y: 0.497, wm: 65 },    // going up
+      { x: 0.179, y: 0.450, wm: 60 },
+      { x: 0.214, y: 0.404, wm: 55 },
+      { x: 0.250, y: 0.358, wm: 50 },
+      { x: 0.286, y: 0.318, wm: 45 },
+      { x: 0.321, y: 0.289, wm: 35 },    // first peak (narrow)
+      { x: 0.357, y: 0.289, wm: 30 },    // peak tip
+      // Hidden behind darker stroke — estimated V-dip:
+      { x: 0.400, y: 0.380, wm: 28 },    // going down
+      { x: 0.440, y: 0.500, wm: 25 },    // V bottom (estimated)
+      { x: 0.480, y: 0.380, wm: 23 },    // going up
+      // Visible again:
+      { x: 0.536, y: 0.221, wm: 20 },    // second peak area
+      { x: 0.590, y: 0.170, wm: 18 },    // continuing up-right (estimated exit)
+    ];
 
-    drawCapsuleBar(cx, yTop, yBottom, barW);
+    const ballProgress = ((time * 0.12) % 1);
+    const ballPos = getBallPosOnPath(pathLower, ballProgress);
+    // Fixed ball size (matches the original ball in the reference image)
+    const ballR = 18;
+
+    // Clean ball, no glow — matches the style in the original image
+    const tc = hexToRgb(state.colors.barTopColor);
+    const bc = hexToRgb(state.colors.barBottomColor);
+    const yRatio = ballPos.y / H;
+    const c = lerpColor(tc, bc, yRatio);
+    ctx.save();
+    const ballGrad = ctx.createRadialGradient(
+      ballPos.x - ballR * 0.25, ballPos.y - ballR * 0.25, ballR * 0.05,
+      ballPos.x, ballPos.y, ballR
+    );
+    ballGrad.addColorStop(0, `rgba(255,255,255,0.5)`);
+    ballGrad.addColorStop(0.5, `rgba(${c.r},${c.g},${c.b},0.95)`);
+    ballGrad.addColorStop(1, `rgba(${c.r},${c.g},${c.b},0.8)`);
+    ctx.fillStyle = ballGrad;
+    ctx.beginPath();
+    ctx.arc(ballPos.x, ballPos.y, ballR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // No noise overlay on image background (it has its own texture)
+  } else if (state.motion === 'horizontal') {
+    // Draw horizontal capsule grid
+    drawBackground();
+    const amp = state.amplitude / 100;
+    const barH = state.barWidth * (W / 420) * 0.7;
+
+    // 3 rows of elements: mix of capsules and dots
+    const elements = [
+      // Row 1 (y ~33%)
+      { type: 'dot',  cx: 0.12, cy: 0.33, size: 0.06, phase: 0 },
+      { type: 'bar',  cx: 0.35, cy: 0.33, w: 0.25, phase: 0.5 },
+      { type: 'dot',  cx: 0.60, cy: 0.33, size: 0.05, phase: 1.0 },
+      { type: 'bar',  cx: 0.85, cy: 0.33, w: 0.22, phase: 1.5 },
+      // Row 2 (y ~52%)
+      { type: 'bar',  cx: 0.18, cy: 0.52, w: 0.28, phase: 2.0 },
+      { type: 'bar',  cx: 0.50, cy: 0.52, w: 0.15, phase: 2.5 },
+      { type: 'bar',  cx: 0.80, cy: 0.52, w: 0.25, phase: 3.0 },
+      // Row 3 (y ~71%)
+      { type: 'bar',  cx: 0.15, cy: 0.71, w: 0.22, phase: 3.5 },
+      { type: 'bar',  cx: 0.42, cy: 0.71, w: 0.20, phase: 4.0 },
+      { type: 'bar',  cx: 0.65, cy: 0.71, w: 0.18, phase: 4.5 },
+      { type: 'dot',  cx: 0.88, cy: 0.71, size: 0.04, phase: 5.0 },
+    ];
+
+    for (const el of elements) {
+      const xShift = Math.sin(time * 1.8 + el.phase) * 0.03 * amp;
+      if (el.type === 'bar') {
+        const wStretch = el.w + Math.sin(time * 2.0 + el.phase) * 0.04 * amp;
+        drawHorizontalCapsule(
+          (el.cx + xShift) * W,
+          el.cy * H,
+          wStretch * W,
+          barH
+        );
+      } else {
+        const r = (el.size + Math.sin(time * 2.5 + el.phase) * 0.005 * amp) * W;
+        drawBall((el.cx + xShift) * W, el.cy * H, r);
+      }
+    }
+
+    // Ball: travels INSIDE horizontal capsule bars, jumping between them
+    const barElements = elements.filter(el => el.type === 'bar');
+    const ballCycleTime = 10;
+    const progress = ((time / ballCycleTime) % 1);
+    const totalBars = barElements.length;
+    const barProgress = progress * totalBars;
+    const currentBarIdx = Math.min(Math.floor(barProgress), totalBars - 1);
+    const withinBar = barProgress - currentBarIdx; // 0..1 within current bar
+    const currentEl = barElements[currentBarIdx];
+
+    // Ball position: inside the current capsule bar
+    const elXShift = Math.sin(time * 1.8 + currentEl.phase) * 0.03 * amp;
+    const elW = (currentEl.w + Math.sin(time * 2.0 + currentEl.phase) * 0.04 * amp) * W;
+    const elCx = (currentEl.cx + elXShift) * W;
+    const elCy = currentEl.cy * H;
+
+    // Ball moves left-to-right inside the capsule
+    const ballR = barH * 0.5; // ball diameter = bar height (same size as path)
+    const capsuleLeft = elCx - elW / 2 + ballR + barH / 2;
+    const capsuleRight = elCx + elW / 2 - ballR - barH / 2;
+    const ballX = capsuleLeft + withinBar * (capsuleRight - capsuleLeft);
+    drawBall(ballX, elCy, ballR);
+
+  } else {
+    drawBackground();
+
+    const heights = getBarHeights(time);
+    const n = state.barCount;
+    const barW = state.barWidth * (W / 560);
+    const gap = barW * 0.5;
+    const totalW = n * barW + (n - 1) * gap;
+    const startX = (W - totalW) / 2 + barW / 2;
+    const baseY = H * 0.92;
+    const maxBarH = H * (state.barHeight / 100);
+    // Draw bars
+    for (let i = 0; i < n; i++) {
+      const cx = startX + i * (barW + gap);
+      const barH = heights[i] * maxBarH;
+      const yTop = baseY - barH;
+      const yBottom = baseY;
+
+      drawCapsuleBar(cx, yTop, yBottom, barW);
+    }
+
+    // Draw ball
+    if (state.motion === 'vertical') {
+      // Ball travels INSIDE vertical bars — moves between bars, bouncing up/down inside each
+      const ballRadius = barW * 0.5; // ball diameter = bar width (same size as path)
+      const ballCycleTime = 6;
+      const ballProgress = ((time / ballCycleTime) % 1);
+      const ballPos = ballProgress * (n - 1);
+      const ballIdx = Math.floor(ballPos);
+      const ballFrac = ballPos - ballIdx;
+      const nextIdx = Math.min(ballIdx + 1, n - 1);
+
+      // X: snap to current bar center (ball stays inside one bar, then jumps to next)
+      const currentBar = ballFrac < 0.8 ? ballIdx : nextIdx;
+      const ballCx = startX + currentBar * (barW + gap);
+
+      // Y: bounce up and down INSIDE the current bar
+      const currentBarH = heights[currentBar] * maxBarH;
+      const barTopY = baseY - currentBarH;
+      const barBottomY = baseY;
+      // Oscillate within bar interior (top cap to ~60% down)
+      const bouncePhase = (ballFrac < 0.8) ? (ballFrac / 0.8) : ((ballFrac - 0.8) / 0.2);
+      const bounceY = Math.sin(bouncePhase * Math.PI * 2) * 0.3 + 0.35;
+      const ballCy = barTopY + ballRadius + bounceY * (currentBarH - ballRadius * 2);
+      drawBall(ballCx, ballCy, ballRadius);
+    }
+
+    // Noise overlay
   }
-
-  // Draw ball inside a specific bar (slider-like, up and down)
-  if (state.ballBar > 0 && state.ballBar <= n) {
-    const bi = state.ballBar - 1; // 0-based index
-    const ballCx = startX + bi * (barW + gap);
-    const ballBarH = heights[bi] * maxBarH;
-    const ballYTop = baseY - ballBarH;
-    const ballYBottom = baseY;
-    const ballRadius = barW * 0.5;
-    // Ball sticks to the top of the bar and moves with it
-    const ballCy = ballYTop + ballRadius;
-    drawBall(ballCx, ballCy, ballRadius);
-  }
-
-
-  // Noise overlay
-  drawNoise();
 
   // Recording capture
   if (recording && gif) {
@@ -815,6 +1155,14 @@ function setMotion(name) {
   document.querySelectorAll('.motion-btn').forEach(b => {
     b.classList.toggle('active', b.dataset.motion === name);
   });
+
+  // Auto-apply matching theme
+  const motionThemeMap = {
+    nwave: 'nwave',
+    vertical: 'blue',
+    horizontal: 'teal',
+  };
+  setTheme(motionThemeMap[name]);
 }
 
 function updateParam() {
@@ -826,7 +1174,6 @@ function updateParam() {
   state.glow = parseInt(document.getElementById('glow').value);
   state.roughness = parseInt(document.getElementById('roughness').value);
   state.barAlpha = parseInt(document.getElementById('barAlpha').value);
-  state.noise = parseInt(document.getElementById('noise').value);
   state.ballBar = parseInt(document.getElementById('ballBar').value);
 
   // Clamp ballBar to valid range
@@ -841,7 +1188,6 @@ function updateParam() {
   document.getElementById('glowVal').textContent = state.glow;
   document.getElementById('roughnessVal').textContent = state.roughness;
   document.getElementById('barAlphaVal').textContent = state.barAlpha;
-  document.getElementById('noiseVal').textContent = state.noise;
   document.getElementById('ballBarVal').textContent = state.ballBar === 0 ? 'Off' : state.ballBar;
 }
 
@@ -895,7 +1241,7 @@ function startRecording() {
     quality: 10,
     width: W,
     height: H,
-    workerScript: 'https://cdn.jsdelivr.net/npm/gif.js@0.2.0/dist/gif.worker.js'
+    workerScript: gifWorkerBlobUrl
   });
 
   // Auto stop after 3 seconds
@@ -939,7 +1285,7 @@ function stopRecording() {
 // Init
 // ═══════════════════════════════════════
 initNoise();
-setTheme('blue');
+setTheme('nwave');
 requestAnimationFrame(render);
 </script>
 
